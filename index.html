@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>오늘의 역</title>
+<style>
+  :root { color-scheme: light dark; --felt: light-dark(#17694c, #6fcba5); --on-felt: light-dark(#fff, #0d241b); --line: light-dark(#cdd8d2, #3a4a43); --dim: light-dark(#56645d, #a3b2ab); }
+  * { box-sizing: border-box; }
+  body { margin: 0 auto; max-width: 34rem; padding: 1.25rem 1rem 3rem; font: 1rem/1.5 system-ui, "Malgun Gothic", sans-serif; background: light-dark(#f5f8f6, #131a17); word-break: keep-all; }
+  [hidden] { display: none !important; }
+  h1 { font-size: 1.5rem; margin: 0 0 1rem; }
+  form, .row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; margin-bottom: 1rem; }
+  label { display: grid; gap: .25rem; flex: 1 1 8rem; font-size: .875rem; color: var(--dim); }
+  input, select, button { font: inherit; min-height: 2.75rem; padding: .4rem .8rem; border: 1px solid var(--line); border-radius: .5rem; min-width: 0; }
+  button { cursor: pointer; }
+  button.main { background: var(--felt); color: var(--on-felt); border-color: var(--felt); font-weight: 700; }
+  #code { font-size: 2rem; font-weight: 700; letter-spacing: .12em; line-height: 1; flex-basis: 100%; }
+  #status { min-height: 1.5em; color: var(--dim); margin: 0 0 1rem; }
+  #players { display: grid; grid-template-columns: repeat(4, 1fr); gap: .5rem; list-style: none; padding: 0; margin: 0 0 1.5rem; text-align: center; }
+  #players li { padding: .5rem .25rem; border: 1px solid var(--line); border-radius: .5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #players .empty { border-style: dashed; color: var(--dim); }
+  h2 { font-size: 1rem; margin: 1.5rem 0 .5rem; }
+  .yaku { list-style: none; padding: 0; margin: 0 0 1rem; }
+  .yaku li { padding: .9rem 0; border-top: 1px solid var(--line); }
+  .yaku b { font-size: 1.375rem; margin-right: .6rem; }
+  .yaku span { color: var(--dim); font-size: .875rem; }
+  .yaku p { margin: .2rem 0 0; }
+</style>
+</head>
+<body>
+<h1>오늘의 역</h1>
+
+<section id="lobby">
+  <form id="enter">
+    <label>이름 <input id="name" maxlength="10" required autocomplete="nickname"></label>
+    <label>방 번호 (참가할 때만) <input id="join" inputmode="numeric" pattern="\d{6}" maxlength="6" placeholder="6자리 숫자"></label>
+    <button class="main">시작</button>
+  </form>
+  <p>방 번호를 비워 두면 새 방을 만들어요.</p>
+</section>
+
+<section id="room" hidden>
+  <div class="row">
+    <div id="code" aria-label="방 번호"></div>
+    <button id="share">초대 링크 복사</button>
+    <button id="leave">나가기</button>
+  </div>
+  <p id="status" role="status"></p>
+  <ul id="players" aria-label="참가자"></ul>
+  <div class="row" id="hostOnly">
+    <label>뽑을 역 개수 <select id="count"></select></label>
+    <button class="main" id="draw">역 뽑기</button>
+  </div>
+  <h2>이번 게임에 뽑힌 역</h2>
+  <ul class="yaku" id="drawn" aria-live="polite"></ul>
+  <h2>항상 쓸 수 있는 역</h2>
+  <ul class="yaku" id="base"></ul>
+</section>
+
+<script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js" integrity="sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu" crossorigin="anonymous"></script>
+<script>
+// [이름, 판수, 설명]. 앞의 BASE개는 항상 공개하고, 나머지에서만 뽑는다.
+const BASE = 4;
+const YAKU = [
+  ['리치', '1판 · 멘젠만', '울지 않고 한 장만 남았을 때 리치를 선언하고 화료.'],
+  ['멘젠쯔모', '1판 · 멘젠만', '울지 않고, 마지막 패를 직접 뽑아서 화료.'],
+  ['탕야오', '1판', '1, 9, 글자패 없이 2~8 숫자패로만.'],
+  ['역패', '1판', '백·발·중, 장풍, 자풍 중 하나를 같은 패 3장으로.'],
+  ['핑후', '1판 · 멘젠만', '몸통 4개가 모두 연속 숫자, 머리는 역패가 아닌 패, 양면 대기로 화료.'],
+  ['이페코', '1판 · 멘젠만', '똑같은 연속 숫자 몸통 2개. 예: 234만 234만'],
+  ['삼색동순', '2판 · 울면 1판', '만·통·삭으로 같은 숫자의 연속 몸통. 예: 345만 345통 345삭'],
+  ['일기통관', '2판 · 울면 1판', '한 종류로 123, 456, 789를 모두.'],
+  ['찬타', '2판 · 울면 1판', '모든 몸통과 머리에 1, 9, 글자패가 포함. 연속 숫자 몸통이 하나 이상.'],
+  ['또이또이', '2판', '몸통 4개가 모두 같은 패 3장(또는 4장).'],
+  ['산안커', '2판', '같은 패 3장 몸통 3개를 남의 패 없이 직접 모으기.'],
+  ['치또이츠', '2판 · 멘젠만', '서로 다른 같은 패 2장을 7쌍.'],
+  ['혼일색', '3판 · 울면 2판', '숫자패 한 종류와 글자패만으로.'],
+  ['청일색', '6판 · 울면 5판', '숫자패 한 종류로만. 글자패도 불가.'],
+];
+const PREFIX = 'beginner-mahjong-';
+const $ = id => document.getElementById(id);
+const store = sessionStorage; // 새로고침해도 같은 방, 같은 자리로 돌아온다
+let me = JSON.parse(store.me || 'null'); // {id, name, code, host}
+let state = JSON.parse(store.state || '{"players":[],"yaku":[]}'); // 방장이 원본, 나머지는 사본
+let peer, opened = false, lastHeard = 0, toHost;
+const guests = new Map(); // 방장만 사용: 참가자 id -> {conn, name, seen}
+
+function yakuItem(y) {
+  const li = document.createElement('li');
+  for (const [k, tag] of ['b', 'span', 'p'].entries()) li.appendChild(document.createElement(tag)).textContent = y[k];
+  return li;
+}
+function render(status) {
+  $('lobby').hidden = !!me; $('room').hidden = !me;
+  if (!me) return;
+  if (status !== undefined) $('status').textContent = status;
+  $('code').textContent = me.code;
+  $('hostOnly').hidden = !me.host;
+  $('players').replaceChildren(...[0, 1, 2, 3].map(i => {
+    const li = document.createElement('li');
+    li.textContent = state.players[i] ?? '빈자리';
+    li.classList.toggle('empty', !(i in state.players));
+    return li;
+  }));
+  $('drawn').replaceChildren(...state.yaku.filter(i => i >= BASE && YAKU[i]).map(i => yakuItem(YAKU[i])));
+  if (!state.yaku.length) $('drawn').textContent = '아직 뽑지 않았어요.';
+  $('draw').textContent = state.yaku.length ? '다시 뽑기' : '역 뽑기';
+}
+
+function start() {
+  peer?.destroy();
+  opened = false;
+  lastHeard = Date.now();
+  me.host ? startHost() : startGuest();
+}
+
+// ---- 방장: 상태를 갖고 모두에게 보낸다 ----
+function sync() {
+  state.players = [me.name, ...[...guests.values()].map(g => g.name)];
+  store.state = JSON.stringify(state);
+  for (const g of guests.values()) if (g.conn.open) g.conn.send(state);
+  render(guests.size < 3 ? `${3 - guests.size}명을 기다리는 중이에요.` : '4명이 모두 모였어요.');
+}
+function startHost() {
+  render('방을 여는 중이에요…');
+  const p = peer = new Peer(PREFIX + me.code);
+  p.on('open', () => { opened = true; store.opened = 1; sync(); });
+  p.on('error', e => {
+    if (e.type === 'unavailable-id' && !store.opened) { me.code = newCode(); store.me = JSON.stringify(me); }
+    if (!opened) render('연결하지 못했어요. 다시 시도하는 중이에요…');
+  });
+  p.on('connection', conn => {
+    let id;
+    conn.on('data', d => {
+      if (typeof d?.id !== 'string' || typeof d.name !== 'string') return;
+      const known = guests.get(d.id);
+      if (!known && guests.size >= 3) return conn.send({ full: true });
+      id = d.id;
+      if (known && known.conn !== conn) known.conn.close();
+      guests.set(id, { conn, name: d.name.slice(0, 10), seen: Date.now() });
+      if (known?.conn === conn) conn.send(state); else sync();
+    });
+    conn.on('close', () => { if (guests.get(id)?.conn === conn) { guests.delete(id); sync(); } });
+  });
+}
+
+// ---- 참가자: 3초마다 신호를 보내고 답으로 최신 상태를 받는다 ----
+function startGuest() {
+  render('방에 연결하는 중이에요…');
+  const p = peer = new Peer();
+  const hello = () => toHost?.open && toHost.send({ id: me.id, name: me.name });
+  p.on('open', () => {
+    toHost = p.connect(PREFIX + me.code, { reliable: true });
+    toHost.on('open', hello);
+    toHost.on('data', d => {
+      if (d?.full) { leave(); return alert('이미 4명이 모인 방이에요.'); }
+      if (!Array.isArray(d?.players) || !Array.isArray(d.yaku)) return;
+      lastHeard = Date.now();
+      state = d;
+      render('연결됐어요. 방장이 역을 뽑으면 여기에 바로 보여요.');
+    });
+  });
+  p.on('error', e => render(e.type === 'peer-unavailable' ? '방을 찾을 수 없어요. 번호를 확인해 주세요. 계속 찾는 중이에요…' : '연결이 끊겼어요. 다시 연결하는 중이에요…'));
+}
+
+// 휴대폰 화면이 꺼졌다 켜지는 등으로 끊긴 연결을 되살린다
+setInterval(() => {
+  if (!me || !peer) return;
+  if (me.host) {
+    if (peer.destroyed) start();
+    else if (peer.disconnected) peer.reconnect();
+    const before = guests.size;
+    for (const [id, g] of guests) if (Date.now() - g.seen > 20000) { guests.delete(id); g.conn.close(); }
+    if (guests.size !== before) sync();
+  } else if (Date.now() - lastHeard > 12000) start();
+  else if (toHost?.open) toHost.send({ id: me.id, name: me.name });
+}, 3000);
+const keepAwake = () => { if (me && !document.hidden) navigator.wakeLock?.request('screen').catch(() => {}); };
+document.addEventListener('visibilitychange', keepAwake);
+
+// ---- 버튼 ----
+const newCode = () => String(Math.floor(Math.random() * 1e6)).padStart(6, '0');
+function leave() {
+  peer?.destroy(); peer = me = null;
+  store.clear();
+  history.replaceState(null, '', location.pathname);
+  state = { players: [], yaku: [] };
+  guests.clear();
+  $('join').value = '';
+  render();
+}
+$('enter').onsubmit = e => {
+  e.preventDefault();
+  const name = $('name').value.trim(), code = $('join').value;
+  if (!name) return;
+  localStorage.name = name;
+  me = { id: Math.random().toString(36).slice(2), name, code: code || newCode(), host: !code };
+  store.me = JSON.stringify(me);
+  start();
+  keepAwake();
+};
+$('draw').onclick = () => {
+  const pool = YAKU.map((_, i) => i).slice(BASE);
+  state.yaku = Array.from({ length: +$('count').value }, () => pool.splice(Math.floor(Math.random() * pool.length), 1)[0]).sort((a, b) => a - b);
+  sync();
+};
+$('share').onclick = async () => {
+  const url = location.href.split('#')[0] + '#' + me.code;
+  try { await navigator.clipboard.writeText(url); $('share').textContent = '복사했어요'; setTimeout(() => $('share').textContent = '초대 링크 복사', 1500); }
+  catch { prompt('이 링크를 복사해 주세요.', url); }
+};
+$('leave').onclick = leave;
+
+$('base').append(...YAKU.slice(0, BASE).map(yakuItem));
+$('count').append(...YAKU.slice(BASE).map((_, i) => new Option(`${i + 1}개`, i + 1, i === 2, i === 2)));
+$('name').value = localStorage.name || '';
+$('join').value = /^#\d{6}$/.test(location.hash) ? location.hash.slice(1) : '';
+if (me) { start(); keepAwake(); } else render();
+</script>
+</body>
+</html>
