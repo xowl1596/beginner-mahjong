@@ -15,6 +15,8 @@
   input, select, button { font: inherit; min-height: 2.75rem; padding: .4rem .8rem; border: 1px solid var(--line); border-radius: .5rem; min-width: 0; }
   button { cursor: pointer; }
   button.main { background: var(--felt); color: var(--on-felt); border-color: var(--felt); font-weight: 700; }
+  label.check { display: flex; flex: 0 0 auto; align-items: center; gap: .5rem; min-height: 2.75rem; font-size: 1rem; color: inherit; cursor: pointer; }
+  .check input { width: 1.25rem; height: 1.25rem; min-height: 0; margin: 0; accent-color: var(--felt); }
   #code { font-size: 2rem; font-weight: 700; letter-spacing: .12em; line-height: 1; flex-basis: 100%; }
   #status { min-height: 1.5em; color: var(--dim); margin: 0 0 1rem; }
   #players { display: grid; grid-template-columns: repeat(4, 1fr); gap: .5rem; list-style: none; padding: 0; margin: 0 0 1.5rem; text-align: center; }
@@ -63,6 +65,7 @@
   <ul id="players" aria-label="참가자"></ul>
   <div class="row" id="hostOnly">
     <label>뽑을 역 개수 <select id="count"></select></label>
+    <label class="check"><input type="checkbox" id="yakuman"> 역만 포함</label>
     <button class="main" id="draw">역 뽑기</button>
   </div>
   <h2>이번 게임에 뽑힌 역</h2>
@@ -336,8 +339,14 @@ $('enter').onsubmit = e => {
   start();
   keepAwake();
 };
+const drawable = () => YAKU.slice(BASE).filter(y => $('yakuman').checked || !y[1].startsWith('역만'));
+function fillCount() { // 뽑을 수 있는 역 수에 맞춰 개수 선택지를 다시 채운다
+  const max = drawable().length, now = Math.min(+$('count').value || 3, max);
+  $('count').replaceChildren(...Array.from({ length: max }, (_, i) => new Option(`${i + 1}개`, i + 1, false, i + 1 === now)));
+}
+$('yakuman').onchange = fillCount;
 $('draw').onclick = () => {
-  const pool = YAKU.slice(BASE).map(y => y[0]); // 버전이 섞여도 안전하도록 번호가 아닌 이름으로 공유한다
+  const pool = drawable().map(y => y[0]); // 버전이 섞여도 안전하도록 번호가 아닌 이름으로 공유한다
   state.yaku = Array.from({ length: +$('count').value }, () => pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
   sync();
 };
@@ -349,7 +358,7 @@ $('share').onclick = async () => {
 $('leave').onclick = leave;
 
 $('base').append(...YAKU.slice(0, BASE).map(yakuItem));
-$('count').append(...YAKU.slice(BASE).map((_, i) => new Option(`${i + 1}개`, i + 1, i === 2, i === 2)));
+fillCount();
 $('name').value = localStorage.name || '';
 $('join').value = /^#\d{6}$/.test(location.hash) ? location.hash.slice(1) : '';
 if (me) { start(); keepAwake(); } else render();
