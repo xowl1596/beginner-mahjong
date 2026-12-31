@@ -7,7 +7,7 @@
 <style>
   :root { color-scheme: light dark; --felt: light-dark(#17694c, #6fcba5); --on-felt: light-dark(#fff, #0d241b); --line: light-dark(#cdd8d2, #3a4a43); --dim: light-dark(#56645d, #a3b2ab); }
   * { box-sizing: border-box; }
-  body { margin: 0 auto; max-width: 34rem; padding: 1.25rem 1rem 3rem; font: 1rem/1.5 system-ui, "Malgun Gothic", sans-serif; background: light-dark(#f5f8f6, #131a17); word-break: keep-all; }
+  body { margin: 0 auto; max-width: 34rem; padding: 1.25rem 1rem 6rem; font: 1rem/1.5 system-ui, "Malgun Gothic", sans-serif; background: light-dark(#f5f8f6, #131a17); word-break: keep-all; }
   [hidden] { display: none !important; }
   h1 { font-size: 1.5rem; margin: 0 0 1rem; }
   form, .row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; margin-bottom: 1rem; }
@@ -26,6 +26,19 @@
   .yaku b { font-size: 1.375rem; margin-right: .6rem; }
   .yaku span { color: var(--dim); font-size: .875rem; }
   .yaku p { margin: .2rem 0 0; }
+  #help { position: fixed; right: max(1rem, calc(50vw - 16rem)); bottom: calc(1rem + env(safe-area-inset-bottom)); border-radius: 2rem; padding: .4rem 1.2rem; box-shadow: 0 2px 10px #0005; }
+  dialog { width: min(34rem, 100vw - 1.5rem); max-width: none; max-height: 88dvh; padding: 0 1rem 1.5rem; border: 1px solid var(--line); border-radius: .75rem; overscroll-behavior: contain; }
+  dialog::backdrop { background: #0008; }
+  dialog header { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; margin: 0 -1rem; padding: .6rem 1rem; background: Canvas; border-bottom: 1px solid var(--line); }
+  dialog header h2 { font-size: 1.25rem; margin: 0; }
+  dialog h3 { font-size: 1.125rem; margin: 1.75rem 0 .25rem; }
+  dialog p { margin: 0 0 .5rem; }
+  dialog dl { margin: 0; }
+  dialog dt { font-weight: 700; margin-top: .9rem; }
+  dialog dd { margin: 0; }
+  .tiles { display: flex; gap: 2px; margin: .35rem 0; }
+  .tiles svg { flex: 0 1 2.25rem; min-width: 0; }
+  .tiles .gap { flex: 0 0 .4rem; }
 </style>
 </head>
 <body>
@@ -57,6 +70,12 @@
   <h2>항상 쓸 수 있는 역</h2>
   <ul class="yaku" id="base"></ul>
 </section>
+
+<button class="main" id="help" aria-haspopup="dialog">패·용어 보기</button>
+<dialog id="guide" aria-labelledby="guideTitle">
+  <header><h2 id="guideTitle">마작패와 용어</h2><button id="guideClose">닫기</button></header>
+  <div id="guideBody"></div>
+</dialog>
 
 <script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js" integrity="sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu" crossorigin="anonymous"></script>
 <script>
@@ -178,6 +197,97 @@ setInterval(() => {
 }, 3000);
 const keepAwake = () => { if (me && !document.hidden) navigator.wakeLock?.request('screen').catch(() => {}); };
 document.addEventListener('visibilitychange', keepAwake);
+
+// ---- 패·용어 안내 ----
+// [제목, 소개, [용어, 설명, 예시 패]...]. 예시 패: m 만, p 통, s 삭, z 동남서북백발중, 공백은 묶음 사이 간격
+const GUIDE = [
+  ['패의 구성', '패는 34종류이고 종류마다 4장씩, 모두 136장입니다.', [
+    ['만수 (만)', '한자로 숫자가 적힌 패. 왼쪽부터 1, 2, 3 … 9예요.', '123456789m'],
+    ['통수 (통)', '동그라미 개수가 숫자인 패.', '123456789p'],
+    ['삭수 (삭)', '대나무 막대 개수가 숫자인 패. 1삭만 새 그림이에요.', '123456789s'],
+    ['풍패 (바람)', '왼쪽부터 동, 남, 서, 북.', '1234z'],
+    ['삼원패', '왼쪽부터 백, 발, 중. 백은 아무것도 없는 패이거나 테두리만 있어요.', '567z'],
+  ]],
+  ['패를 부르는 말', '', [
+    ['수패 / 자패', '만·통·삭처럼 숫자가 있는 패가 수패, 풍패와 삼원패가 자패(글자패)입니다.'],
+    ['요구패', '1, 9와 글자패.', '19m 19p 19s 1234567z'],
+    ['중장패', '2부터 8까지의 숫자패.'],
+    ['장풍 / 자풍', '장풍은 지금 판의 바람(동장이면 동), 자풍은 내 자리의 바람입니다. 선이 동이고, 차례대로 남, 서, 북이에요.'],
+    ['역패', '백·발·중, 장풍, 자풍. 같은 패 3장을 모으면 역이 됩니다.'],
+    ['도라', '갖고 화료하면 한 장마다 1판이 늘어나는 보너스 패. 역은 아니라서 도라만으로는 화료할 수 없어요. 공개된 표시패의 다음 패가 도라입니다.'],
+  ]],
+  ['완성하는 모양', '기본은 몸통 4개와 머리 1개, 모두 14장입니다.', [
+    ['완성 예시', '', '234m 678p 345s 777z 55p'],
+    ['몸통', '3장 한 묶음. 아래의 순자나 각자를 말합니다.'],
+    ['순자 (슌쯔)', '같은 종류의 연속된 숫자 3장. 글자패로는 만들 수 없고, 9에서 1로 이어지지도 않아요.', '456s'],
+    ['각자 (커쯔)', '똑같은 패 3장.', '888m'],
+    ['깡쯔', '똑같은 패 4장으로 깡을 선언한 것. 몸통 하나로 칩니다.', '2222p'],
+    ['머리', '똑같은 패 2장.', '66z'],
+  ]],
+  ['진행할 때 쓰는 말', '', [
+    ['쯔모', '패산에서 패를 뽑는 것. 뽑은 패로 화료할 때도 "쯔모"라고 합니다.'],
+    ['론', '다른 사람이 버린 패로 화료하는 것.'],
+    ['화료', '손패를 완성해 이기는 것. 모양이 완성되고 역이 하나 이상 있어야 합니다.'],
+    ['치', '왼쪽 사람이 버린 패를 가져와 순자를 만드는 것.'],
+    ['퐁', '누구든 버린 패를 가져와 각자를 만드는 것.'],
+    ['깡', '같은 패 4장을 모아 선언하는 것. 패를 한 장 더 뽑고 도라 표시패도 하나 늘어납니다.'],
+    ['울기 (후로)', '남이 버린 패를 치, 퐁, 깡으로 가져오는 것. 가져온 묶음은 공개합니다.'],
+    ['멘젠', '한 번도 울지 않은 상태. "멘젠만"이라고 적힌 역은 울면 쓸 수 없어요.'],
+    ['텐파이', '한 장만 더 오면 완성되는 상태.'],
+    ['리치', '멘젠 텐파이일 때 1000점을 걸고 선언하는 것. 그 뒤로는 손패를 바꿀 수 없어요.'],
+    ['후리텐', '내가 기다리는 패 중 하나라도 이미 버렸다면 론을 할 수 없는 규칙. 쯔모는 할 수 있어요.'],
+    ['유국', '아무도 화료하지 못하고 패가 다 떨어져 끝난 것.'],
+    ['선 / 자', '동 자리에 앉은 사람이 선(오야), 나머지가 자(코)입니다. 선은 점수를 1.5배로 주고받아요.'],
+    ['판', '역의 크기를 세는 단위. 판이 많을수록 점수가 높아요.'],
+  ]],
+  ['기다리는 모양 (대기)', '텐파이에서 마지막 한 장을 기다리는 모양입니다.', [
+    ['양면', '연속된 두 숫자의 양쪽을 기다림. 이 모양은 3이나 6.', '45m'],
+    ['간짱', '가운데 숫자를 기다림. 이 모양은 5.', '46p'],
+    ['변짱', '끝에 붙어 한쪽만 기다림. 이 모양은 3.', '12s'],
+    ['샤보', '두 쌍 중 하나가 각자가 되기를 기다림. 이 모양은 5만이나 백.', '55m 55z'],
+    ['단기', '머리가 될 한 장을 기다림. 이 모양은 9통.', '9p'],
+  ]],
+];
+const RED = '#c0282d', GREEN = '#1c7a4a', BLUE = '#24508f', INK = '#222';
+const col = (x, ...ys) => ys.map(y => [x, y]);
+const PIN = [, [[30, 40]], col(30, 22, 58), [[14, 18], [30, 40], [46, 62]], [...col(18, 22, 58), ...col(42, 22, 58)],
+  [...col(16, 20, 60), [30, 40], ...col(44, 20, 60)], [...col(18, 17, 42, 63), ...col(42, 17, 42, 63)],
+  [[13, 12], [30, 20], [47, 28], ...col(18, 47, 67), ...col(42, 47, 67)], [...col(18, 13, 31, 49, 67), ...col(42, 13, 31, 49, 67)],
+  [...col(13, 16, 40, 64), ...col(30, 16, 40, 64), ...col(47, 16, 40, 64)]];
+const SOU = [, [], col(30, 22, 58), [[30, 22], [17, 58], [43, 58]], PIN[4], PIN[5], [...col(13, 22, 58), ...col(30, 22, 58), ...col(47, 22, 58)],
+  [[30, 14], ...col(13, 40, 65), ...col(30, 40, 65), ...col(47, 40, 65)],
+  [[10, 22], [50, 22], [10, 58], [50, 58], [23, 22, -28], [37, 22, 28], [23, 58, 28], [37, 58, -28]], PIN[9]];
+function tileSvg(n, suit) {
+  const text = (ch, y, size, color) => `<text x="30" y="${y}" font-size="${size}" fill="${color}" text-anchor="middle" font-family="serif" font-weight="700">${ch}</text>`;
+  let name, art;
+  if (suit === 'm') { name = n + '만'; art = text('一二三四五六七八九'[n - 1], 35, 30, INK) + text('萬', 70, 30, RED); }
+  if (suit === 'p') {
+    name = n + '통';
+    const size = n === 1 ? 20 : n < 6 ? 10 : 8;
+    art = PIN[n].map(([x, y], i) => { const c = n === 1 || (n === 5 && i === 2) || ([6, 7].includes(n) && y > 35) || (n === 9 && x === 30) || (n === 3 && i === 1) ? RED : i % 2 ? GREEN : BLUE; return `<circle cx="${x}" cy="${y}" r="${size}" fill="${c}"/><circle cx="${x}" cy="${y}" r="${size * .4}" fill="#fffdf5"/>`; }).join('');
+  }
+  if (suit === 's') {
+    name = n + '삭';
+    const h = n === 7 || n === 9 ? 20 : 28;
+    art = n === 1
+      ? `<path d="M24 44 8 72M28 46 20 74M32 46 32 74" stroke="${GREEN}" stroke-width="5" stroke-linecap="round"/><ellipse cx="31" cy="37" rx="15" ry="12" fill="${GREEN}"/><circle cx="42" cy="20" r="9" fill="${RED}"/><path d="M50 17 58 21 50 24Z" fill="${INK}"/><circle cx="44" cy="18" r="2" fill="#fffdf5"/>`
+      : SOU[n].map(([x, y, a = 0], i) => `<rect x="${x - 3.5}" y="${y - h / 2}" width="7" height="${h}" rx="3" transform="rotate(${a} ${x} ${y})" fill="${(n === 5 && i === 2) || (n === 7 && !i) || (n === 9 && x === 30) ? RED : GREEN}"/>`).join('');
+  }
+  if (suit === 'z') {
+    name = '동남서북백발중'[n - 1];
+    art = n === 5 ? `<rect x="10" y="11" width="40" height="58" rx="3" fill="none" stroke="${BLUE}" stroke-width="3"/>` : text('東南西北 發中'[n - 1], 55, 42, n === 6 ? GREEN : n === 7 ? RED : INK);
+  }
+  return `<svg viewBox="0 0 60 80" role="img" aria-label="${name}"><rect x="1" y="1" width="58" height="78" rx="7" fill="#fffdf5" stroke="#9a937f" stroke-width="2"/>${art}</svg>`;
+}
+const tiles = s => `<div class="tiles">${s.split(' ').map(g => [...g.slice(0, -1)].map(n => tileSvg(+n, g.at(-1))).join('')).join('<span class="gap"></span>')}</div>`;
+$('guideBody').innerHTML = GUIDE.map(([title, intro, items]) => `<h3>${title}</h3>${intro && `<p>${intro}</p>`}<dl>${items.map(([term, desc, ex]) =>
+  `<dt>${term}</dt><dd>${desc}${ex ? tiles(ex) : ''}</dd>`).join('')}</dl>`).join('');
+$('help').onclick = () => $('guide').showModal();
+$('guideClose').onclick = () => $('guide').close();
+$('guide').onclick = e => { if (e.target === $('guide')) { // 바깥 배경을 누르면 닫기 (안쪽 여백은 제외)
+  const b = e.target.getBoundingClientRect();
+  if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) e.target.close();
+} };
 
 // ---- 버튼 ----
 const newCode = () => String(Math.floor(Math.random() * 1e6)).padStart(6, '0');
