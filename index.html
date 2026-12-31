@@ -31,8 +31,11 @@
   #help { position: fixed; right: max(1rem, calc(50vw - 16rem)); bottom: calc(1rem + env(safe-area-inset-bottom)); border-radius: 2rem; padding: .4rem 1.2rem; box-shadow: 0 2px 10px #0005; }
   dialog { width: min(34rem, 100vw - 1.5rem); max-width: none; max-height: 88dvh; padding: 0 1rem 1.5rem; border: 1px solid var(--line); border-radius: .75rem; overscroll-behavior: contain; }
   dialog::backdrop { background: #0008; }
-  dialog header { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; margin: 0 -1rem; padding: .6rem 1rem; background: Canvas; border-bottom: 1px solid var(--line); }
+  dialog header { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: .5rem; justify-content: space-between; align-items: center; margin: 0 -1rem; padding: .6rem 1rem; background: Canvas; border-bottom: 1px solid var(--line); }
   dialog header h2 { font-size: 1.25rem; margin: 0; }
+  .tabs { flex-basis: 100%; display: flex; gap: .5rem; }
+  .tabs button { flex: 1; }
+  .tabs [aria-pressed=true] { background: var(--felt); color: var(--on-felt); border-color: var(--felt); font-weight: 700; }
   dialog h3 { font-size: 1.125rem; margin: 1.75rem 0 .25rem; }
   dialog p { margin: 0 0 .5rem; }
   dialog dl { margin: 0; }
@@ -74,10 +77,13 @@
   <ul class="yaku" id="base"></ul>
 </section>
 
-<button class="main" id="help" aria-haspopup="dialog">패·용어 보기</button>
+<button class="main" id="help" aria-haspopup="dialog">가이드 보기</button>
 <dialog id="guide" aria-labelledby="guideTitle">
-  <header><h2 id="guideTitle">마작패와 용어</h2><button id="guideClose">닫기</button></header>
+  <header><h2 id="guideTitle">마작 가이드</h2><button id="guideClose">닫기</button>
+    <div class="tabs"><button id="tabTerms" aria-pressed="true">패·용어</button><button id="tabYaku" aria-pressed="false">역 목록</button></div>
+  </header>
   <div id="guideBody"></div>
+  <div id="guideYaku" hidden></div>
 </dialog>
 
 <script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js" integrity="sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu" crossorigin="anonymous"></script>
@@ -311,6 +317,37 @@ function tileSvg(n, suit) {
 const tiles = s => `<div class="tiles">${s.split(' ').map(g => [...g.slice(0, -1)].map(n => tileSvg(+n, g.at(-1))).join('')).join('<span class="gap"></span>')}</div>`;
 $('guideBody').innerHTML = GUIDE.map(([title, intro, items]) => `<h3>${title}</h3>${intro && `<p>${intro}</p>`}<dl>${items.map(([term, desc, ex]) =>
   `<dt>${term}</dt><dd>${desc}${ex ? tiles(ex) : ''}</dd>`).join('')}</dl>`).join('');
+// 역 목록: YAKU를 판수별로 묶어 보여 준다. 모양이 정해진 역만 예시 패가 있다.
+const EXAMPLES = {
+  탕야오: '234m 567m 444p 678s 55s', 역패: '555z 234m 567p 789s 66m', 핑후: '234m 567p 123s 678s 88m',
+  이페코: '234m 234m 567p 999s 77m', 삼색동순: '345m 345p 345s 777m 33z', 삼색동각: '555m 555p 555s 234m 99p',
+  일기통관: '123p 456p 789p 345m 22z', 찬타: '123m 789p 123s 111z 99m', 또이또이: '333m 555p 888s 666z 88p',
+  산안커: '444m 666p 555s 789m 44z', 산깡쯔: '2222m 5555p 8888s 123p 44z', 소삼원: '555z 666z 77z 234m 678p',
+  혼노두: '111m 999p 111s 333z 77z', 치또이츠: '22m 66m 22p 88p 33s 11z 77z', 혼일색: '123s 567s 999s 555z 22z',
+  준찬타: '123m 789m 123p 999s 11s', 량페코: '234m 234m 678p 678p 55s', 청일색: '123m 345m 666m 789m 88m',
+  국사무쌍: '19m 19p 19s 12345677z', 스안커: '222m 777p 444s 111z 55m', 대삼원: '555z 666z 777z 234m 99p',
+  소사희: '111z 222z 333z 44z 567p', 대사희: '111z 222z 333z 444z 55m', 자일색: '111z 222z 555z 666z 77z',
+  청노두: '111m 999m 111p 999s 11s', 녹일색: '234s 234s 666s 888s 66z', 구련보등: '1112345678999m 5m',
+  스깡쯔: '2222m 5555p 8888s 1111z 77m',
+};
+for (const [han, title] of [['1판', '1판'], ['2판', '2판'], ['3판', '3판'], ['6판', '6판'], ['만관', '만관'], ['역만', '역만 (가장 높은 점수)']]) {
+  const list = document.createElement('ul');
+  list.className = 'yaku';
+  list.append(...YAKU.filter(y => y[1].startsWith(han)).map(y => {
+    const li = yakuItem(y);
+    if (EXAMPLES[y[0]]) li.insertAdjacentHTML('beforeend', tiles(EXAMPLES[y[0]]));
+    return li;
+  }));
+  $('guideYaku').insertAdjacentHTML('beforeend', `<h3>${title}</h3>`);
+  $('guideYaku').append(list);
+}
+function showTab(yaku) {
+  $('guideYaku').hidden = !yaku; $('guideBody').hidden = yaku;
+  $('tabYaku').ariaPressed = yaku; $('tabTerms').ariaPressed = !yaku;
+  $('guide').scrollTop = 0;
+}
+$('tabTerms').onclick = () => showTab(false);
+$('tabYaku').onclick = () => showTab(true);
 $('help').onclick = () => $('guide').showModal();
 $('guideClose').onclick = () => $('guide').close();
 $('guide').onclick = e => { if (e.target === $('guide')) { // 바깥 배경을 누르면 닫기 (안쪽 여백은 제외)
